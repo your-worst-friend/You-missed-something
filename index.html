@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пароль</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#000;color:#fff;font-family:sans-serif}
+form{display:flex;flex-direction:column;gap:12px;width:min(320px,85vw);text-align:center}
+input,button,textarea{font-size:18px;padding:12px;border-radius:8px;border:1px solid #444;background:#111;color:#fff}
+button{background:#fff;color:#000;cursor:pointer}
+</style></head><body>
+<form id="f">
+<input id="p" type="password" placeholder="Пароль" required>
+<input id="l" type="url" placeholder="Ссылка (https://...)" hidden>
+<button id="b">Открыть</button>
+<div id="m"></div>
+<textarea id="o" rows="5" readonly hidden></textarea>
+</form>
+<script>
+// Вставь сюда строку, которую выдаст страница в режиме настройки
+const DATA = "TQRLB3aD5F655S2+UAd4MA==.276NrDM+udF1UQrL.BlSNLR4FXQ9Stvy3QWfov/bOEU6409SLAdkBgT6wKbIF/T5pXH4U05kRL8c=";
+
+const enc = new TextEncoder();
+const b64 = (a) => btoa(String.fromCharCode(...new Uint8Array(a)));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+async function key(pass, salt) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function lock(link, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(pass, salt), enc.encode(link));
+  return [salt, iv, ct].map(b64).join(".");
+}
+async function unlock(data, pass) {
+  const [salt, iv, ct] = data.split(".").map(unb64);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await key(pass, salt), ct);
+  return new TextDecoder().decode(pt);
+}
+
+if (!DATA) { l.hidden = false; l.required = true; b.textContent = "Зашифровать"; m.textContent = "Режим настройки"; }
+
+f.onsubmit = async (e) => {
+  e.preventDefault();
+  m.textContent = "Подожди...";
+  if (!DATA) {
+    o.value = await lock(l.value, p.value); o.hidden = false; o.select();
+    m.textContent = "Скопируй строку и вставь в DATA";
+    return;
+  }
+  try { location.href = await unlock(DATA, p.value); }
+  catch { m.textContent = "Неверный пароль"; }
+};
+</script></body></html>
